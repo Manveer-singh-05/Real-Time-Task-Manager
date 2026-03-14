@@ -10,5 +10,7 @@ const router = express_1.default.Router();
 router.route('/').post(authMiddleware_1.protect, taskController_1.createTask);
 router.route('/stats').get(authMiddleware_1.protect, taskController_1.getTaskStats);
 router.route('/project/:projectId').get(authMiddleware_1.protect, taskController_1.getTasks);
+router.route('/search/:projectId').get(authMiddleware_1.protect, taskController_1.searchAndFilterTasks);
+router.route('/reorder/:projectId').post(authMiddleware_1.protect, taskController_1.reorderTasks);
 router.route('/:id').put(authMiddleware_1.protect, taskController_1.updateTask).delete(authMiddleware_1.protect, taskController_1.deleteTask);
 exports.default = router;

@@ -45,7 +45,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getTaskStats = exports.deleteTask = exports.updateTask = exports.getTasks = exports.createTask = void 0;
+exports.reorderTasks = exports.searchAndFilterTasks = exports.getTaskStats = exports.deleteTask = exports.updateTask = exports.getTasks = exports.createTask = void 0;
 const Task_1 = __importStar(require("../models/Task"));
 const Project_1 = __importDefault(require("../models/Project"));
 const server_1 = require("../server");
@@ -144,7 +144,7 @@ const updateTask = (req, res) => __awaiter(void 0, void 0, void 0, function* () 
             return;
         }
         const { id } = req.params;
-        const { title, description, status, assignedTo, dueDate } = req.body;
+        const { title, description, status, assignedTo, dueDate, priority, order } = req.body;
         const task = yield Task_1.default.findById(id);
         if (!task) {
             res.status(404).json({ message: 'Task not found' });
@@ -178,6 +178,10 @@ const updateTask = (req, res) => __awaiter(void 0, void 0, void 0, function* () 
             task.assignedTo = assignedTo;
         if (dueDate)
             task.dueDate = dueDate;
+        if (priority)
+            task.priority = priority;
+        if (order !== undefined)
+            task.order = order;
         const updatedTask = yield task.save();
         const populatedTask = yield Task_1.default.findById(updatedTask._id).populate('assignedTo', 'name email role');
         yield Activity_1.default.create({
@@ -305,3 +309,82 @@ const getTaskStats = (req, res) => __awaiter(void 0, void 0, void 0, function* (
     }
 });
 exports.getTaskStats = getTaskStats;
+const searchAndFilterTasks = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        const authUser = req.user;
+        if (!authUser) {
+            res.status(401).json({ message: 'Not authorized' });
+            return;
+        }
+        const { projectId } = req.params;
+        const { search, status, priority, assignedTo, dueDate } = req.query;
+        const project = yield Project_1.default.findById(projectId);
+        if (!project) {
+            res.status(404).json({ message: 'Project not found' });
+            return;
+        }
+        if (!hasProjectAccess(project, authUser._id.toString())) {
+            res.status(403).json({ message: 'Not authorized for this project' });
+            return;
+        }
+        const query = { projectId };
+        if (search) {
+            query.$or = [
+                { title: { $regex: search, $options: 'i' } },
+                { description: { $regex: search, $options: 'i' } },
+            ];
+        }
+        if (status) {
+            query.status = status;
+        }
+        if (priority) {
+            query.priority = priority;
+        }
+        if (assignedTo) {
+            query.assignedTo = assignedTo;
+        }
+        if (dueDate) {
+            const targetDate = new Date(dueDate);
+            query.dueDate = {
+                $gte: new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate()),
+                $lt: new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate() + 1),
+            };
+        }
+        const tasks = yield Task_1.default.find(query)
+            .populate('assignedTo', 'name email')
+            .sort({ order: 1, createdAt: -1 });
+        res.json(tasks);
+    }
+    catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+});
+exports.searchAndFilterTasks = searchAndFilterTasks;
+const reorderTasks = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        const authUser = req.user;
+        if (!authUser) {
+            res.status(401).json({ message: 'Not authorized' });
+            return;
+        }
+        const { projectId } = req.params;
+        const { tasks } = req.body;
+        const project = yield Project_1.default.findById(projectId);
+        if (!project) {
+            res.status(404).json({ message: 'Project not found' });
+            return;
+        }
+        if (!hasProjectAccess(project, authUser._id.toString())) {
+            res.status(403).json({ message: 'Not authorized for this project' });
+            return;
+        }
+        const updatePromises = tasks.map((task, index) => Task_1.default.findByIdAndUpdate(task.id, { order: index }, { new: true }));
+        yield Promise.all(updatePromises);
+        server_1.io.to(`project:${projectId}`).emit('tasksReordered', tasks);
+        res.json({ message: 'Tasks reordered successfully' });
+    }
+    catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+});
+exports.reorderTasks = reorderTasks;

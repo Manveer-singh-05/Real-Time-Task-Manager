@@ -11,6 +11,10 @@ export interface IUser extends Document {
   email: string;
   password?: string;
   role: UserRole;
+  avatar?: string;
+  bio?: string;
+  department?: string;
+  phone?: string;
   createdAt: Date;
 }
 
@@ -23,6 +27,10 @@ const UserSchema: Schema = new Schema({
     enum: Object.values(UserRole),
     default: UserRole.MEMBER,
   },
+  avatar: { type: String },
+  bio: { type: String },
+  department: { type: String },
+  phone: { type: String },
 }, { timestamps: true });
 
 export default mongoose.model<IUser>('User', UserSchema);

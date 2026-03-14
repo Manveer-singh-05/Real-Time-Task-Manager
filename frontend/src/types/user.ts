@@ -5,6 +5,10 @@ export interface User {
   name: string;
   email: string;
   role: UserRole;
+  avatar?: string;
+  bio?: string;
+  department?: string;
+  phone?: string;
 }
 
 export interface AuthResponse extends User {

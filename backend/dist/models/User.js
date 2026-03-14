@@ -50,5 +50,9 @@ const UserSchema = new mongoose_1.Schema({
         enum: Object.values(UserRole),
         default: UserRole.MEMBER,
     },
+    avatar: { type: String },
+    bio: { type: String },
+    department: { type: String },
+    phone: { type: String },
 }, { timestamps: true });
 exports.default = mongoose_1.default.model('User', UserSchema);

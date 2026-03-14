@@ -33,7 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.TaskStatus = void 0;
+exports.TaskPriority = exports.TaskStatus = void 0;
 const mongoose_1 = __importStar(require("mongoose"));
 var TaskStatus;
 (function (TaskStatus) {
@@ -41,6 +41,12 @@ var TaskStatus;
     TaskStatus["IN_PROGRESS"] = "In Progress";
     TaskStatus["COMPLETED"] = "Completed";
 })(TaskStatus || (exports.TaskStatus = TaskStatus = {}));
+var TaskPriority;
+(function (TaskPriority) {
+    TaskPriority["LOW"] = "low";
+    TaskPriority["MEDIUM"] = "medium";
+    TaskPriority["HIGH"] = "high";
+})(TaskPriority || (exports.TaskPriority = TaskPriority = {}));
 const TaskSchema = new mongoose_1.Schema({
     title: { type: String, required: true },
     description: { type: String },
@@ -49,8 +55,14 @@ const TaskSchema = new mongoose_1.Schema({
         enum: Object.values(TaskStatus),
         default: TaskStatus.TODO
     },
+    priority: {
+        type: String,
+        enum: Object.values(TaskPriority),
+        default: TaskPriority.MEDIUM,
+    },
     assignedTo: { type: mongoose_1.Schema.Types.ObjectId, ref: 'User' },
     projectId: { type: mongoose_1.Schema.Types.ObjectId, ref: 'Project', required: true },
     dueDate: { type: Date },
+    order: { type: Number, default: 0 },
 }, { timestamps: true });
 exports.default = mongoose_1.default.model('Task', TaskSchema);

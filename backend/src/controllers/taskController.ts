@@ -1,6 +1,6 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/authMiddleware';
-import Task, { TaskStatus } from '../models/Task';
+import Task, { TaskStatus, TaskPriority } from '../models/Task';
 import Project from '../models/Project';
 import { io } from '../server';
 import Activity from '../models/Activity';
@@ -114,7 +114,7 @@ export const updateTask = async (req: AuthRequest, res: Response): Promise<void>
     }
 
     const { id } = req.params;
-    const { title, description, status, assignedTo, dueDate } = req.body;
+    const { title, description, status, assignedTo, dueDate, priority, order } = req.body;
 
     const task = await Task.findById(id);
 
@@ -150,6 +150,8 @@ export const updateTask = async (req: AuthRequest, res: Response): Promise<void>
     if (status) task.status = status;
     if (assignedTo) task.assignedTo = assignedTo;
     if (dueDate) task.dueDate = dueDate;
+    if (priority) task.priority = priority;
+    if (order !== undefined) task.order = order;
 
     const updatedTask = await task.save();
     const populatedTask = await Task.findById(updatedTask._id).populate('assignedTo', 'name email role');
@@ -289,6 +291,103 @@ export const getTaskStats = async (req: AuthRequest, res: Response): Promise<voi
       ],
       completedPerWeek,
     });
+  } catch (error: any) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+export const searchAndFilterTasks = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const authUser = req.user;
+    if (!authUser) {
+      res.status(401).json({ message: 'Not authorized' });
+      return;
+    }
+
+    const { projectId } = req.params;
+    const { search, status, priority, assignedTo, dueDate } = req.query;
+
+    const project = await Project.findById(projectId);
+    if (!project) {
+      res.status(404).json({ message: 'Project not found' });
+      return;
+    }
+
+    if (!hasProjectAccess(project, authUser._id.toString())) {
+      res.status(403).json({ message: 'Not authorized for this project' });
+      return;
+    }
+
+    const query: any = { projectId };
+
+    if (search) {
+      query.$or = [
+        { title: { $regex: search as string, $options: 'i' } },
+        { description: { $regex: search as string, $options: 'i' } },
+      ];
+    }
+
+    if (status) {
+      query.status = status;
+    }
+
+    if (priority) {
+      query.priority = priority;
+    }
+
+    if (assignedTo) {
+      query.assignedTo = assignedTo;
+    }
+
+    if (dueDate) {
+      const targetDate = new Date(dueDate as string);
+      query.dueDate = {
+        $gte: new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate()),
+        $lt: new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate() + 1),
+      };
+    }
+
+    const tasks = await Task.find(query)
+      .populate('assignedTo', 'name email')
+      .sort({ order: 1, createdAt: -1 });
+
+    res.json(tasks);
+  } catch (error: any) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+export const reorderTasks = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const authUser = req.user;
+    if (!authUser) {
+      res.status(401).json({ message: 'Not authorized' });
+      return;
+    }
+
+    const { projectId } = req.params;
+    const { tasks } = req.body;
+
+    const project = await Project.findById(projectId);
+    if (!project) {
+      res.status(404).json({ message: 'Project not found' });
+      return;
+    }
+
+    if (!hasProjectAccess(project, authUser._id.toString())) {
+      res.status(403).json({ message: 'Not authorized for this project' });
+      return;
+    }
+
+    const updatePromises = tasks.map((task: any, index: number) =>
+      Task.findByIdAndUpdate(task.id, { order: index }, { new: true })
+    );
+
+    await Promise.all(updatePromises);
+
+    io.to(`project:${projectId}`).emit('tasksReordered', tasks);
+
+    res.json({ message: 'Tasks reordered successfully' });
   } catch (error: any) {
     res.status(500).json({ message: error.message });
   }
